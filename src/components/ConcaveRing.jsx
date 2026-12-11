@@ -44,6 +44,7 @@ function ConcaveRingInner({
   const isVisibleRef = useRef(true)
   const reducedMotionRef = useRef(false)
   const isAnimatingRef = useRef(false)
+  const dragOriginXRef = useRef(0)
 
   const [activeIdx, setActiveIdx] = useState(0)
   const [isZoomed, setIsZoomed] = useState(false)
@@ -78,64 +79,66 @@ function ConcaveRingInner({
     [computeCardMetrics, count],
   )
 
-  const paintCards = useCallback(
-    (animating) => {
-      const w = stageWidthRef.current || 1280
-      const cardW = cardSizeRef.current.w || computeCardMetrics(w).cardW
-      const angleStep = 0.285
-      const radius = (cardW * 1.07) / angleStep
-      const zoomP = zoomProgressRef.current
+  const paintCards = useCallback(() => {
+    const w = stageWidthRef.current || 1280
+    const cardW = cardSizeRef.current.w || computeCardMetrics(w).cardW
+    const angleStep = 0.285
+    const radius = (cardW * 1.07) / angleStep
+    const zoomP = zoomProgressRef.current
 
-      for (let i = 0; i < count; i++) {
-        const el = cardRefs.current[i]
-        if (!el) continue
+    for (let i = 0; i < count; i++) {
+      const el = cardRefs.current[i]
+      if (!el) continue
 
-        let rel = mod(i - mod(posRef.current, count), count)
-        if (rel > count / 2) rel -= count
-        const absRel = Math.abs(rel)
+      let rel = mod(i - mod(posRef.current, count), count)
+      if (rel > count / 2) rel -= count
+      const absRel = Math.abs(rel)
 
-        if (absRel > 3.65) {
+      if (absRel > 3.65) {
+        if (el.dataset.hidden !== '1') {
+          el.dataset.hidden = '1'
           el.style.opacity = '0'
           el.style.pointerEvents = 'none'
-          el.style.willChange = ''
           el.style.transform = 'translate3d(-50%, -50%, -1200px)'
-          continue
         }
-
-        const theta = rel * angleStep
-        const x = Math.sin(theta) * radius
-        const z = -(1 - Math.cos(theta)) * radius * 0.72
-        const rotY = -theta
-
-        const isCenterCard = absRel < 0.45
-        const baseOpacity = Math.max(0, 1 - Math.max(0, absRel - 2.3) * 0.75)
-
-        let scale = 1
-        let extraZ = 0
-        let opacity = baseOpacity
-
-        if (zoomP > 0.001) {
-          if (isCenterCard) {
-            const targetScale = w < 640 ? 1.12 : 1.34
-            scale = 1 + (targetScale - 1) * zoomP
-            extraZ = 90 * zoomP
-            opacity = baseOpacity + (1 - baseOpacity) * zoomP
-          } else {
-            opacity = baseOpacity * (1 - 0.82 * zoomP)
-          }
-        }
-
-        el.style.opacity = opacity.toFixed(3)
-        el.style.pointerEvents = absRel < 3.2 ? 'auto' : 'none'
-        el.style.zIndex = String(
-          Math.round(100 - absRel * 10) + (zoomP > 0.5 && isCenterCard ? 50 : 0),
-        )
-        el.style.willChange = animating ? 'transform' : ''
-        el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), -50%, ${(z + extraZ).toFixed(2)}px) rotateY(${rotY.toFixed(4)}rad) scale(${scale.toFixed(4)})`
+        continue
       }
-    },
-    [computeCardMetrics, count],
-  )
+
+      el.dataset.hidden = '0'
+      const theta = rel * angleStep
+      const x = Math.sin(theta) * radius
+      const z = -(1 - Math.cos(theta)) * radius * 0.72
+      const rotY = -theta
+
+      const isCenterCard = absRel < 0.45
+      const baseOpacity = Math.max(0, 1 - Math.max(0, absRel - 2.3) * 0.75)
+
+      let scale = 1
+      let extraZ = 0
+      let opacity = baseOpacity
+
+      if (zoomP > 0.001) {
+        if (isCenterCard) {
+          const targetScale = w < 640 ? 1.12 : 1.34
+          scale = 1 + (targetScale - 1) * zoomP
+          extraZ = 90 * zoomP
+          opacity = baseOpacity + (1 - baseOpacity) * zoomP
+        } else {
+          opacity = baseOpacity * (1 - 0.82 * zoomP)
+        }
+      }
+
+      const opStr = opacity.toFixed(3)
+      if (el.style.opacity !== opStr) el.style.opacity = opStr
+      const peStr = absRel < 3.2 ? 'auto' : 'none'
+      if (el.style.pointerEvents !== peStr) el.style.pointerEvents = peStr
+      const zStr = String(
+        Math.round(100 - absRel * 10) + (zoomP > 0.5 && isCenterCard ? 50 : 0),
+      )
+      if (el.style.zIndex !== zStr) el.style.zIndex = zStr
+      el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), -50%, ${(z + extraZ).toFixed(2)}px) rotateY(${rotY.toFixed(4)}rad) scale(${scale.toFixed(4)})`
+    }
+  }, [computeCardMetrics, count])
 
   const syncActiveIdx = useCallback(() => {
     const currentRounded = mod(Math.round(posRef.current), count)
@@ -150,9 +153,10 @@ function ConcaveRingInner({
       cancelAnimationFrame(rafIdRef.current)
       rafIdRef.current = 0
     }
+    lastFrameTimeRef.current = 0
     if (isAnimatingRef.current) {
       isAnimatingRef.current = false
-      paintCards(false)
+      paintCards()
     }
   }, [paintCards])
 
@@ -169,33 +173,37 @@ function ConcaveRingInner({
       velRef.current = 0
       zoomProgressRef.current = zoomedRef.current ? 1 : 0
       syncActiveIdx()
-      paintCards(false)
+      paintCards()
       return
     }
 
     if (rafIdRef.current) return
     isAnimatingRef.current = true
-    lastFrameTimeRef.current = performance.now()
+    lastFrameTimeRef.current = 0
 
-    const tick = (now) => {
+    const tick = (rafNow) => {
       if (!isVisibleRef.current) {
         rafIdRef.current = 0
+        lastFrameTimeRef.current = 0
         isAnimatingRef.current = false
-        paintCards(false)
+        paintCards()
         return
       }
 
-      const dt = Math.min(32, Math.max(4, now - lastFrameTimeRef.current)) / 16.667
-      lastFrameTimeRef.current = now
+      // Always derive dt strictly from consecutive rAF timestamps (never mix performance.now() with rAF time)
+      const rawMs = lastFrameTimeRef.current ? rafNow - lastFrameTimeRef.current : 16.667
+      lastFrameTimeRef.current = rafNow
+      const dt = Math.min(32, Math.max(4, rawMs)) / 16.667
 
       const lerpAlpha = 1 - Math.pow(1 - 0.14, dt)
       const zoomAlpha = 1 - Math.pow(1 - 0.2, dt)
+      const sinceWheel = performance.now() - lastWheelTimeRef.current
 
       if (!draggingRef.current) {
         if (targetRef.current !== null) {
           const diff = targetRef.current - posRef.current
           posRef.current += diff * lerpAlpha
-          if (Math.abs(diff) < 0.001) {
+          if (Math.abs(diff) < 0.0008) {
             posRef.current = targetRef.current
             targetRef.current = null
           }
@@ -203,8 +211,8 @@ function ConcaveRingInner({
           posRef.current += velRef.current * dt
           velRef.current *= Math.pow(0.925, dt)
 
-          const sinceWheel = now - lastWheelTimeRef.current
-          if (Math.abs(velRef.current) < 0.004 && sinceWheel > 110) {
+          // Wait until wheel/trackpad gesture pauses before gently snapping to nearest card
+          if (Math.abs(velRef.current) < 0.004 && sinceWheel > 130) {
             const nearest = Math.round(posRef.current)
             const snapDiff = nearest - posRef.current
             posRef.current += snapDiff * lerpAlpha
@@ -226,11 +234,13 @@ function ConcaveRingInner({
 
       syncActiveIdx()
 
+      // Never settle or tear down the loop while a wheel/trackpad gesture is still active
       const settled =
         !draggingRef.current &&
         targetRef.current === null &&
+        sinceWheel > 180 &&
         Math.abs(velRef.current) < 0.0005 &&
-        Math.abs(posRef.current - Math.round(posRef.current)) < 0.0005 &&
+        Math.abs(posRef.current - Math.round(posRef.current)) < 0.0006 &&
         Math.abs(zoomProgressRef.current - targetZoom) < 0.002
 
       if (settled) {
@@ -239,12 +249,13 @@ function ConcaveRingInner({
         zoomProgressRef.current = targetZoom
         syncActiveIdx()
         rafIdRef.current = 0
+        lastFrameTimeRef.current = 0
         isAnimatingRef.current = false
-        paintCards(false)
+        paintCards()
         return
       }
 
-      paintCards(true)
+      paintCards()
       rafIdRef.current = requestAnimationFrame(tick)
     }
 
@@ -272,7 +283,7 @@ function ConcaveRingInner({
         targetRef.current = null
         velRef.current = 0
         syncActiveIdx()
-        paintCards(false)
+        paintCards()
         return
       }
       targetRef.current = curr + delta
@@ -291,7 +302,7 @@ function ConcaveRingInner({
         targetRef.current = null
         velRef.current = 0
         syncActiveIdx()
-        paintCards(false)
+        paintCards()
         return
       }
       targetRef.current = base + dir
@@ -315,7 +326,7 @@ function ConcaveRingInner({
         velRef.current = 0
         zoomProgressRef.current = zoomedRef.current ? 1 : 0
         syncActiveIdx()
-        paintCards(false)
+        paintCards()
       }
     }
     mq.addEventListener?.('change', onChange)
@@ -328,7 +339,7 @@ function ConcaveRingInner({
     if (!stage) return
     stageWidthRef.current = stage.clientWidth || 1280
     applyCardDimensions(stageWidthRef.current)
-    paintCards(false)
+    paintCards()
   }, [applyCardDimensions, paintCards])
 
   // ResizeObserver (caches stage width; updates card width/height ONLY on resize)
@@ -342,7 +353,7 @@ function ConcaveRingInner({
       if (Math.abs(nextW - stageWidthRef.current) < 1) return
       stageWidthRef.current = nextW
       applyCardDimensions(nextW)
-      paintCards(isAnimatingRef.current)
+      paintCards()
     })
     ro.observe(stage)
     return () => ro.disconnect()
@@ -359,7 +370,7 @@ function ConcaveRingInner({
         if (!visible) {
           stopLoop()
         } else {
-          paintCards(false)
+          paintCards()
           if (
             targetRef.current !== null ||
             Math.abs(velRef.current) >= 0.0005 ||
@@ -420,7 +431,10 @@ function ConcaveRingInner({
         return
       }
       targetRef.current = null
-      velRef.current += delta * 0.00052
+      // Normalize line-mode mouse wheels while keeping trackpad pixel glides silky & responsive
+      const pixelDelta = e.deltaMode === 1 ? delta * 24 : e.deltaMode === 2 ? delta * 120 : delta
+      const nextVel = velRef.current + pixelDelta * 0.00058
+      velRef.current = Math.max(-0.45, Math.min(0.45, nextVel))
       lastWheelTimeRef.current = performance.now()
       startLoop()
     }
@@ -428,7 +442,7 @@ function ConcaveRingInner({
     return () => el.removeEventListener('wheel', onWheel)
   }, [setZoom, startLoop, stepBy])
 
-  // Pointer drag handlers — NEVER capture pointer in pointerDown so desktop clicks hit card links!
+  // Pointer drag handlers — defer pointer capture until drag threshold so desktop clicks hit card links!
   const handlePointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     draggingRef.current = true
@@ -436,6 +450,7 @@ function ConcaveRingInner({
     targetRef.current = null
     velRef.current = 0
     dragStartXRef.current = e.clientX
+    dragOriginXRef.current = e.clientX
     dragStartPosRef.current = posRef.current
     lastPointerXRef.current = e.clientX
     lastPointerTimeRef.current = performance.now()
@@ -443,30 +458,42 @@ function ConcaveRingInner({
 
   const handlePointerMove = (e) => {
     if (!draggingRef.current) return
-    const dx = e.clientX - dragStartXRef.current
+    const rawDx = e.clientX - dragStartXRef.current
     if (!dragMovedRef.current) {
-      if (Math.abs(dx) <= 6) return
+      if (Math.abs(rawDx) <= 6) return
       dragMovedRef.current = true
+      // Anchor drag origin at the threshold crossing so there is zero 6px snap jump
+      dragOriginXRef.current = e.clientX
+      dragStartPosRef.current = posRef.current
+      lastPointerXRef.current = e.clientX
+      lastPointerTimeRef.current = performance.now()
       setIsDragging(true)
       if (zoomedRef.current) setZoom(false)
       e.currentTarget.setPointerCapture?.(e.pointerId)
+      if (!reducedMotionRef.current) {
+        startLoop()
+      }
+      return
     }
 
+    const dx = e.clientX - dragOriginXRef.current
     const pxPerItem = (cardSizeRef.current.w || 320) * 1.02
     posRef.current = dragStartPosRef.current - dx / pxPerItem
 
     const now = performance.now()
     const dt = Math.max(8, now - lastPointerTimeRef.current)
     const stepDx = e.clientX - lastPointerXRef.current
-    velRef.current = reducedMotionRef.current ? 0 : (-stepDx / pxPerItem) * (16 / dt) * 0.72
-    lastPointerXRef.current = e.clientX
-    lastPointerTimeRef.current = now
-
-    syncActiveIdx()
-    paintCards(true)
-    if (!reducedMotionRef.current) {
+    if (reducedMotionRef.current) {
+      velRef.current = 0
+      syncActiveIdx()
+      paintCards()
+    } else {
+      const instantVel = (-stepDx / pxPerItem) * (16.667 / dt) * 0.72
+      velRef.current = Math.max(-0.45, Math.min(0.45, velRef.current * 0.45 + instantVel * 0.55))
       startLoop()
     }
+    lastPointerXRef.current = e.clientX
+    lastPointerTimeRef.current = now
   }
 
   const handlePointerUp = (e) => {
@@ -477,6 +504,10 @@ function ConcaveRingInner({
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
     if (dragMovedRef.current) {
+      // If pointer paused before release, zero stale momentum so it snaps cleanly
+      if (performance.now() - lastPointerTimeRef.current > 70) {
+        velRef.current = 0
+      }
       startLoop()
       // Clear drag flag on next tick so subsequent keyboard activation is never blocked
       setTimeout(() => {
@@ -549,7 +580,6 @@ function ConcaveRingInner({
           >
             {projects.map((project, idx) => {
               const isCurrent = idx === activeIdx
-              const isInitialEager = idx === 0 || idx === 1 || idx === count - 1
               const { width, height } = getAssetDims(project.cover, 1280, 800)
               return (
                 <a
@@ -567,6 +597,7 @@ function ConcaveRingInner({
                   className="pointer-events-auto absolute left-1/2 top-1/2 block rounded-[10px] overflow-hidden bg-[#f4f4f2] border border-[var(--line)] focus-visible:outline-2 focus-visible:outline-[#111]"
                   style={{
                     backfaceVisibility: 'hidden',
+                    willChange: 'transform, opacity',
                   }}
                 >
                   <img
@@ -574,8 +605,8 @@ function ConcaveRingInner({
                     alt=""
                     width={width}
                     height={height}
-                    fetchPriority={idx === 0 ? 'high' : 'auto'}
-                    loading={isInitialEager ? 'eager' : 'lazy'}
+                    fetchPriority={idx === 0 ? 'high' : 'low'}
+                    loading="eager"
                     decoding={idx === 0 ? 'sync' : 'async'}
                     draggable={false}
                     className="h-full w-full object-cover pointer-events-none block"

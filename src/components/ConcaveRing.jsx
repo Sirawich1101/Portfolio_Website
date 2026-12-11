@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
+import { memo, useEffect, useRef, useState, useCallback } from 'react'
 import { ArrowUpRight, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { CATEGORIES } from '../data/projectsData'
 import { getAssetDims } from '../data/assetDimensions'
@@ -17,250 +17,26 @@ function ConcaveRingInner({
   disabled = false,
 }) {
   const count = projects.length
-  const sectionRef = useRef(null)
   const stageRef = useRef(null)
   const cardRefs = useRef([])
 
-  // Continuous physics state stored in refs
-  const posRef = useRef(0)
-  const velRef = useRef(0)
-  const targetRef = useRef(null)
+  // Exact original continuous physics state stored in refs for zero-jank 60/120fps rendering
+  const posRef = useRef(0) // continuous index position (float)
+  const velRef = useRef(0) // velocity in items/frame
+  const targetRef = useRef(null) // snap target when clicking or using arrows
   const draggingRef = useRef(false)
-  const dragMovedRef = useRef(false)
   const dragStartXRef = useRef(0)
   const dragStartPosRef = useRef(0)
+  const dragMovedRef = useRef(false)
   const lastPointerXRef = useRef(0)
   const lastPointerTimeRef = useRef(0)
   const lastWheelTimeRef = useRef(0)
   const zoomedRef = useRef(false)
-  const zoomProgressRef = useRef(0)
   const activeIdxRef = useRef(0)
-
-  // Performance refs: cached stage size, on-demand rAF, visibility, reduced motion
-  const stageWidthRef = useRef(1280)
-  const cardSizeRef = useRef({ w: 0, h: 0 })
-  const rafIdRef = useRef(0)
-  const lastFrameTimeRef = useRef(0)
-  const isVisibleRef = useRef(true)
-  const reducedMotionRef = useRef(false)
-  const isAnimatingRef = useRef(false)
-  const dragOriginXRef = useRef(0)
 
   const [activeIdx, setActiveIdx] = useState(0)
   const [isZoomed, setIsZoomed] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
-
-  const computeCardMetrics = useCallback((w) => {
-    const safeW = w || 1280
-    const cardW = Math.min(440, Math.max(240, safeW * (safeW < 640 ? 0.64 : 0.315)))
-    const cardH = cardW * (10 / 16)
-    return { cardW, cardH }
-  }, [])
-
-  const applyCardDimensions = useCallback(
-    (w) => {
-      const { cardW, cardH } = computeCardMetrics(w)
-      if (
-        Math.abs(cardSizeRef.current.w - cardW) < 0.5 &&
-        Math.abs(cardSizeRef.current.h - cardH) < 0.5
-      ) {
-        return
-      }
-      cardSizeRef.current = { w: cardW, h: cardH }
-      const wStr = `${cardW.toFixed(1)}px`
-      const hStr = `${cardH.toFixed(1)}px`
-      for (let i = 0; i < count; i++) {
-        const el = cardRefs.current[i]
-        if (!el) continue
-        el.style.width = wStr
-        el.style.height = hStr
-      }
-    },
-    [computeCardMetrics, count],
-  )
-
-  const paintCards = useCallback(() => {
-    const w = stageWidthRef.current || 1280
-    const cardW = cardSizeRef.current.w || computeCardMetrics(w).cardW
-    const angleStep = 0.285
-    const radius = (cardW * 1.07) / angleStep
-    const zoomP = zoomProgressRef.current
-
-    for (let i = 0; i < count; i++) {
-      const el = cardRefs.current[i]
-      if (!el) continue
-
-      let rel = mod(i - mod(posRef.current, count), count)
-      if (rel > count / 2) rel -= count
-      const absRel = Math.abs(rel)
-
-      if (absRel > 3.65) {
-        if (el.dataset.hidden !== '1') {
-          el.dataset.hidden = '1'
-          el.style.opacity = '0'
-          el.style.pointerEvents = 'none'
-          el.style.transform = 'translate3d(-50%, -50%, -1200px)'
-        }
-        continue
-      }
-
-      el.dataset.hidden = '0'
-      const theta = rel * angleStep
-      const x = Math.sin(theta) * radius
-      const z = -(1 - Math.cos(theta)) * radius * 0.72
-      const rotY = -theta
-
-      const isCenterCard = absRel < 0.45
-      const baseOpacity = Math.max(0, 1 - Math.max(0, absRel - 2.3) * 0.75)
-
-      let scale = 1
-      let extraZ = 0
-      let opacity = baseOpacity
-
-      if (zoomP > 0.001) {
-        if (isCenterCard) {
-          const targetScale = w < 640 ? 1.12 : 1.34
-          scale = 1 + (targetScale - 1) * zoomP
-          extraZ = 90 * zoomP
-          opacity = baseOpacity + (1 - baseOpacity) * zoomP
-        } else {
-          opacity = baseOpacity * (1 - 0.82 * zoomP)
-        }
-      }
-
-      const opStr = opacity.toFixed(3)
-      if (el.style.opacity !== opStr) el.style.opacity = opStr
-      const peStr = absRel < 3.2 ? 'auto' : 'none'
-      if (el.style.pointerEvents !== peStr) el.style.pointerEvents = peStr
-      const zStr = String(
-        Math.round(100 - absRel * 10) + (zoomP > 0.5 && isCenterCard ? 50 : 0),
-      )
-      if (el.style.zIndex !== zStr) el.style.zIndex = zStr
-      el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), -50%, ${(z + extraZ).toFixed(2)}px) rotateY(${rotY.toFixed(4)}rad) scale(${scale.toFixed(4)})`
-    }
-  }, [computeCardMetrics, count])
-
-  const syncActiveIdx = useCallback(() => {
-    const currentRounded = mod(Math.round(posRef.current), count)
-    if (currentRounded !== activeIdxRef.current) {
-      activeIdxRef.current = currentRounded
-      setActiveIdx(currentRounded)
-    }
-  }, [count])
-
-  const stopLoop = useCallback(() => {
-    if (rafIdRef.current) {
-      cancelAnimationFrame(rafIdRef.current)
-      rafIdRef.current = 0
-    }
-    lastFrameTimeRef.current = 0
-    if (isAnimatingRef.current) {
-      isAnimatingRef.current = false
-      paintCards()
-    }
-  }, [paintCards])
-
-  const startLoop = useCallback(() => {
-    if (!isVisibleRef.current) return
-
-    if (reducedMotionRef.current && !draggingRef.current) {
-      if (targetRef.current !== null) {
-        posRef.current = targetRef.current
-        targetRef.current = null
-      } else {
-        posRef.current = Math.round(posRef.current)
-      }
-      velRef.current = 0
-      zoomProgressRef.current = zoomedRef.current ? 1 : 0
-      syncActiveIdx()
-      paintCards()
-      return
-    }
-
-    if (rafIdRef.current) return
-    isAnimatingRef.current = true
-    lastFrameTimeRef.current = 0
-
-    const tick = (rafNow) => {
-      if (!isVisibleRef.current) {
-        rafIdRef.current = 0
-        lastFrameTimeRef.current = 0
-        isAnimatingRef.current = false
-        paintCards()
-        return
-      }
-
-      // Always derive dt strictly from consecutive rAF timestamps (never mix performance.now() with rAF time)
-      const rawMs = lastFrameTimeRef.current ? rafNow - lastFrameTimeRef.current : 16.667
-      lastFrameTimeRef.current = rafNow
-      const dt = Math.min(32, Math.max(4, rawMs)) / 16.667
-
-      const lerpAlpha = 1 - Math.pow(1 - 0.14, dt)
-      const zoomAlpha = 1 - Math.pow(1 - 0.2, dt)
-      const sinceWheel = performance.now() - lastWheelTimeRef.current
-
-      if (!draggingRef.current) {
-        if (targetRef.current !== null) {
-          const diff = targetRef.current - posRef.current
-          posRef.current += diff * lerpAlpha
-          if (Math.abs(diff) < 0.0008) {
-            posRef.current = targetRef.current
-            targetRef.current = null
-          }
-        } else {
-          posRef.current += velRef.current * dt
-          velRef.current *= Math.pow(0.925, dt)
-
-          // Wait until wheel/trackpad gesture pauses before gently snapping to nearest card
-          if (Math.abs(velRef.current) < 0.004 && sinceWheel > 130) {
-            const nearest = Math.round(posRef.current)
-            const snapDiff = nearest - posRef.current
-            posRef.current += snapDiff * lerpAlpha
-            if (Math.abs(snapDiff) < 0.0008) {
-              posRef.current = nearest
-              velRef.current = 0
-            }
-          }
-        }
-      }
-
-      const targetZoom = zoomedRef.current ? 1 : 0
-      const zoomDiff = targetZoom - zoomProgressRef.current
-      if (Math.abs(zoomDiff) < 0.002) {
-        zoomProgressRef.current = targetZoom
-      } else {
-        zoomProgressRef.current += zoomDiff * zoomAlpha
-      }
-
-      syncActiveIdx()
-
-      // Never settle or tear down the loop while a wheel/trackpad gesture is still active
-      const settled =
-        !draggingRef.current &&
-        targetRef.current === null &&
-        sinceWheel > 180 &&
-        Math.abs(velRef.current) < 0.0005 &&
-        Math.abs(posRef.current - Math.round(posRef.current)) < 0.0006 &&
-        Math.abs(zoomProgressRef.current - targetZoom) < 0.002
-
-      if (settled) {
-        posRef.current = Math.round(posRef.current)
-        velRef.current = 0
-        zoomProgressRef.current = targetZoom
-        syncActiveIdx()
-        rafIdRef.current = 0
-        lastFrameTimeRef.current = 0
-        isAnimatingRef.current = false
-        paintCards()
-        return
-      }
-
-      paintCards()
-      rafIdRef.current = requestAnimationFrame(tick)
-    }
-
-    rafIdRef.current = requestAnimationFrame(tick)
-  }, [paintCards, syncActiveIdx])
 
   const setZoom = useCallback(
     (next) => {
@@ -268,9 +44,8 @@ function ConcaveRingInner({
       zoomedRef.current = next
       setIsZoomed(next)
       onZoomChange?.(next)
-      startLoop()
     },
-    [onZoomChange, startLoop],
+    [onZoomChange],
   )
 
   const snapTo = useCallback(
@@ -278,118 +53,23 @@ function ConcaveRingInner({
       const curr = posRef.current
       let delta = mod(index - mod(curr, count), count)
       if (delta > count / 2) delta -= count
-      if (reducedMotionRef.current) {
-        posRef.current = Math.round(curr + delta)
-        targetRef.current = null
-        velRef.current = 0
-        syncActiveIdx()
-        paintCards()
-        return
-      }
       targetRef.current = curr + delta
       velRef.current = 0
-      startLoop()
     },
-    [count, paintCards, startLoop, syncActiveIdx],
+    [count],
   )
 
   const stepBy = useCallback(
     (dir) => {
       if (zoomedRef.current) setZoom(false)
       const base = targetRef.current !== null ? targetRef.current : Math.round(posRef.current)
-      if (reducedMotionRef.current) {
-        posRef.current = base + dir
-        targetRef.current = null
-        velRef.current = 0
-        syncActiveIdx()
-        paintCards()
-        return
-      }
       targetRef.current = base + dir
       velRef.current = 0
-      startLoop()
     },
-    [paintCards, setZoom, startLoop, syncActiveIdx],
+    [setZoom],
   )
 
-  // Reduced-motion preference listener
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!mq) return
-    reducedMotionRef.current = mq.matches
-    const onChange = (e) => {
-      reducedMotionRef.current = e.matches
-      if (e.matches) {
-        stopLoop()
-        posRef.current = Math.round(posRef.current)
-        targetRef.current = null
-        velRef.current = 0
-        zoomProgressRef.current = zoomedRef.current ? 1 : 0
-        syncActiveIdx()
-        paintCards()
-      }
-    }
-    mq.addEventListener?.('change', onChange)
-    return () => mq.removeEventListener?.('change', onChange)
-  }, [paintCards, stopLoop, syncActiveIdx])
-
-  // Initial synchronous layout pass before first paint (eliminates 1-frame flash)
-  useLayoutEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    stageWidthRef.current = stage.clientWidth || 1280
-    applyCardDimensions(stageWidthRef.current)
-    paintCards()
-  }, [applyCardDimensions, paintCards])
-
-  // ResizeObserver (caches stage width; updates card width/height ONLY on resize)
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!stage || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0]
-      if (!entry) return
-      const nextW = entry.contentRect.width
-      if (Math.abs(nextW - stageWidthRef.current) < 1) return
-      stageWidthRef.current = nextW
-      applyCardDimensions(nextW)
-      paintCards()
-    })
-    ro.observe(stage)
-    return () => ro.disconnect()
-  }, [applyCardDimensions, paintCards])
-
-  // IntersectionObserver (pauses rAF completely when off-screen)
-  useEffect(() => {
-    const el = sectionRef.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visible = entries[0]?.isIntersecting ?? true
-        isVisibleRef.current = visible
-        if (!visible) {
-          stopLoop()
-        } else {
-          paintCards()
-          if (
-            targetRef.current !== null ||
-            Math.abs(velRef.current) >= 0.0005 ||
-            Math.abs(posRef.current - Math.round(posRef.current)) >= 0.0005
-          ) {
-            startLoop()
-          }
-        }
-      },
-      { rootMargin: '120px 0px' },
-    )
-    io.observe(el)
-    return () => {
-      io.disconnect()
-      stopLoop()
-    }
-  }, [paintCards, startLoop, stopLoop])
-
-  // Keyboard Left/Right + Escape support (disabled while Lightbox open; respects modifiers & form fields)
+  // Keyboard Left/Right + Escape support (disabled while Lightbox open)
   useEffect(() => {
     if (disabled) return
     const onKey = (e) => {
@@ -410,7 +90,7 @@ function ConcaveRingInner({
     return () => window.removeEventListener('keydown', onKey)
   }, [disabled, setZoom, stepBy])
 
-  // Horizontal wheel / trackpad gesture listener
+  // Exact original horizontal wheel / trackpad gesture listener (proportional to trackpad speed)
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
@@ -421,28 +101,119 @@ function ConcaveRingInner({
       if (!useHorizontal) return
       e.preventDefault()
       if (zoomedRef.current) setZoom(false)
-      const delta = e.shiftKey && absX < absY ? e.deltaY : e.deltaX
-      if (reducedMotionRef.current) {
-        const now = performance.now()
-        if (now - lastWheelTimeRef.current > 240 && Math.abs(delta) > 12) {
-          lastWheelTimeRef.current = now
-          stepBy(delta > 0 ? 1 : -1)
-        }
-        return
-      }
       targetRef.current = null
-      // Normalize line-mode mouse wheels while keeping trackpad pixel glides silky & responsive
-      const pixelDelta = e.deltaMode === 1 ? delta * 24 : e.deltaMode === 2 ? delta * 120 : delta
-      const nextVel = velRef.current + pixelDelta * 0.00058
-      velRef.current = Math.max(-0.45, Math.min(0.45, nextVel))
+      const delta = e.shiftKey && absX < absY ? e.deltaY : e.deltaX
+      velRef.current += delta * 0.00052
       lastWheelTimeRef.current = performance.now()
-      startLoop()
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [setZoom, startLoop, stepBy])
+  }, [setZoom])
 
-  // Pointer drag handlers — defer pointer capture until drag threshold so desktop clicks hit card links!
+  // Exact original 60/120fps concave ring animation loop
+  useEffect(() => {
+    let rafId = 0
+
+    const renderFrame = () => {
+      const stage = stageRef.current
+      if (stage) {
+        const w = stage.clientWidth || 1280
+        const cardW = Math.min(440, Math.max(240, w * (w < 640 ? 0.64 : 0.315)))
+        const cardH = cardW * (10 / 16)
+        const angleStep = 0.285 // radians between adjacent cards (~16.3 deg)
+        const radius = (cardW * 1.07) / angleStep // concave cylinder radius
+
+        // Physics update (exact original momentum & gentle coasting snap)
+        if (!draggingRef.current) {
+          if (targetRef.current !== null) {
+            const diff = targetRef.current - posRef.current
+            posRef.current += diff * 0.14
+            if (Math.abs(diff) < 0.0012) {
+              posRef.current = targetRef.current
+              targetRef.current = null
+            }
+          } else {
+            posRef.current += velRef.current
+            velRef.current *= 0.925 // silky momentum decay
+
+            // Gentle snap to nearest integer once coasting slows down
+            const sinceWheel = performance.now() - lastWheelTimeRef.current
+            if (Math.abs(velRef.current) < 0.004 && sinceWheel > 110) {
+              const nearest = Math.round(posRef.current)
+              const snapDiff = nearest - posRef.current
+              posRef.current += snapDiff * 0.14
+              if (Math.abs(snapDiff) < 0.001) {
+                posRef.current = nearest
+                velRef.current = 0
+              }
+            }
+          }
+        }
+
+        const currentRounded = mod(Math.round(posRef.current), count)
+        if (currentRounded !== activeIdxRef.current) {
+          activeIdxRef.current = currentRounded
+          setActiveIdx(currentRounded)
+        }
+
+        const zoomed = zoomedRef.current
+
+        // Position each card smoothly on the concave cylindrical arc
+        for (let i = 0; i < count; i++) {
+          const el = cardRefs.current[i]
+          if (!el) continue
+
+          // Signed shortest circular distance from center slot
+          let rel = mod(i - mod(posRef.current, count), count)
+          if (rel > count / 2) rel -= count
+
+          const absRel = Math.abs(rel)
+          if (absRel > 3.65) {
+            el.style.opacity = '0'
+            el.style.pointerEvents = 'none'
+            el.style.transform = 'translate3d(-50%, -50%, -1200px)'
+            continue
+          }
+
+          const theta = rel * angleStep
+          const x = Math.sin(theta) * radius
+          const z = -(1 - Math.cos(theta)) * radius * 0.72
+          const rotY = -theta
+
+          const isCenterCard = absRel < 0.45
+          let scale = 1
+          let extraZ = 0
+          let opacity = Math.max(0, 1 - Math.max(0, absRel - 2.3) * 0.75)
+
+          if (zoomed) {
+            if (isCenterCard) {
+              scale = w < 640 ? 1.12 : 1.34
+              extraZ = 90
+              opacity = 1
+            } else {
+              opacity *= 0.18
+            }
+          }
+
+          el.style.width = `${cardW}px`
+          el.style.height = `${cardH}px`
+          el.style.opacity = String(opacity)
+          el.style.pointerEvents = absRel < 3.2 ? 'auto' : 'none'
+          el.style.zIndex = String(
+            Math.round(100 - absRel * 10) + (zoomed && isCenterCard ? 50 : 0),
+          )
+          el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), -50%, ${(z + extraZ).toFixed(2)}px) rotateY(${rotY.toFixed(4)}rad) scale(${scale})`
+        }
+      }
+
+      rafId = requestAnimationFrame(renderFrame)
+    }
+
+    rafId = requestAnimationFrame(renderFrame)
+    return () => cancelAnimationFrame(rafId)
+  }, [count])
+
+  // Pointer drag handlers (exact original feel, with deferred pointer capture so desktop clicks hit card links)
   const handlePointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     draggingRef.current = true
@@ -450,7 +221,6 @@ function ConcaveRingInner({
     targetRef.current = null
     velRef.current = 0
     dragStartXRef.current = e.clientX
-    dragOriginXRef.current = e.clientX
     dragStartPosRef.current = posRef.current
     lastPointerXRef.current = e.clientX
     lastPointerTimeRef.current = performance.now()
@@ -458,40 +228,22 @@ function ConcaveRingInner({
 
   const handlePointerMove = (e) => {
     if (!draggingRef.current) return
-    const rawDx = e.clientX - dragStartXRef.current
-    if (!dragMovedRef.current) {
-      if (Math.abs(rawDx) <= 6) return
+    const dx = e.clientX - dragStartXRef.current
+    if (Math.abs(dx) > 6 && !dragMovedRef.current) {
       dragMovedRef.current = true
-      // Anchor drag origin at the threshold crossing so there is zero 6px snap jump
-      dragOriginXRef.current = e.clientX
-      dragStartPosRef.current = posRef.current
-      lastPointerXRef.current = e.clientX
-      lastPointerTimeRef.current = performance.now()
       setIsDragging(true)
       if (zoomedRef.current) setZoom(false)
       e.currentTarget.setPointerCapture?.(e.pointerId)
-      if (!reducedMotionRef.current) {
-        startLoop()
-      }
-      return
     }
-
-    const dx = e.clientX - dragOriginXRef.current
-    const pxPerItem = (cardSizeRef.current.w || 320) * 1.02
+    if (!dragMovedRef.current) return
+    const stageW = stageRef.current?.clientWidth || 1280
+    const pxPerItem = Math.min(440, Math.max(240, stageW * (stageW < 640 ? 0.64 : 0.315))) * 1.02
     posRef.current = dragStartPosRef.current - dx / pxPerItem
 
     const now = performance.now()
     const dt = Math.max(8, now - lastPointerTimeRef.current)
     const stepDx = e.clientX - lastPointerXRef.current
-    if (reducedMotionRef.current) {
-      velRef.current = 0
-      syncActiveIdx()
-      paintCards()
-    } else {
-      const instantVel = (-stepDx / pxPerItem) * (16.667 / dt) * 0.72
-      velRef.current = Math.max(-0.45, Math.min(0.45, velRef.current * 0.45 + instantVel * 0.55))
-      startLoop()
-    }
+    velRef.current = (-stepDx / pxPerItem) * (16 / dt) * 0.72
     lastPointerXRef.current = e.clientX
     lastPointerTimeRef.current = now
   }
@@ -504,12 +256,6 @@ function ConcaveRingInner({
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
     if (dragMovedRef.current) {
-      // If pointer paused before release, zero stale momentum so it snaps cleanly
-      if (performance.now() - lastPointerTimeRef.current > 70) {
-        velRef.current = 0
-      }
-      startLoop()
-      // Clear drag flag on next tick so subsequent keyboard activation is never blocked
       setTimeout(() => {
         dragMovedRef.current = false
       }, 0)
@@ -548,7 +294,6 @@ function ConcaveRingInner({
 
   return (
     <section
-      ref={sectionRef}
       aria-label={lang === 'th' ? 'แกลเลอรีโปรเจกต์เด่น' : 'Featured Projects Carousel'}
       className="no-print relative w-full overflow-hidden select-none"
       onClick={() => {

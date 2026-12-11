@@ -1,0 +1,45 @@
+# Sirawich Ingkawatcharakul (สิรวิชญ์ อิงควัชรกุล) — sirawich.com
+
+> Official portfolio of Sirawich Ingkawatcharakul (Bom), Digital Innovation graduate from Chiang Mai University (ICDI, 2023–2026), based in Bangkok, Thailand. Focused on Digital Transformation, AI Automation, Data Analytics, and Innovation Driven Problem Solving.
+
+## Profile
+- **Name:** Sirawich Ingkawatcharakul (สิรวิชญ์ อิงควัชรกุล)
+- **Nickname:** Bom (บอม)
+- **Location:** Bangkok, Thailand
+- **Focus:** Digital Transformation | Innovation Driven Problem Solving
+- **Website:** https://sirawich.com
+- **About Page:** https://sirawich.com/about
+- **Resume:** https://sirawich.com/Sirawich-Ingkawatcharakul-Resume.pdf
+- **Email:** sirawich.ing@gmail.com
+- **LinkedIn:** https://www.linkedin.com/in/sirawich-ingkawatcharakul-a131562b9/
+- **GitHub:** https://github.com/Sirawich1101
+- **Facebook:** https://www.facebook.com/sirawichingg/
+
+## Pages
+- **Home & Selected Work:** https://sirawich.com/
+- **About, Experience, Education & Certificates:** https://sirawich.com/about
+- **Resume (PDF):** https://sirawich.com/Sirawich-Ingkawatcharakul-Resume.pdf
+
+## Experience & Leadership
+- **Siam Commercial Bank (SCB) — SCB Internship Program** (January – April 2027): Software QA Management Division (Business Support Solution & QA Function).
+- **Science and Technology Park, Chiang Mai University (CMU STeP)** (April – June 2026): Digital Transformation & Operations Intern. Built SmartMeter Web App (AI water-meter OCR) and the Building Document Request System (LINE OA + LIFF + n8n AI Agent).
+- **Singha Biz Course 16 (SBC16) — Singha Corporation** (February 2026): Selected 1 of 63 university students nationwide (Bootcamp Central #2).
+- **ICDI Faculty Music Club — Chiang Mai University** (June 2024 – March 2026): Club President; organized 10+ live music events including ICDI I-WOW.
+
+## Education
+- **Chiang Mai University — International College of Digital Innovation (ICDI)** (2023 – 2026): B.Sc. in Digital Innovation; Certificate of Academic Excellence (GPA 3.54, Academic Year 2025).
+- **PSU Wittayanusorn Surat Thani School** (2017 – 2023): High School Diploma, Science & Mathematics Program (GPA 3.83).
+
+## Selected Projects (12)
+1. **ScanalyzeApp** — Health-Tech Startup Project (Tech Lead, 2nd Runner-up ICDI Pitching Day 2026). Food-label scanning iOS & web app (NOVA, Nutri-Score, Green-Score, allergen alerts). Case Study: https://sirawich.com/project/scanalyze-app | Live: https://scanalyzewebapp.canalyze-pp.workers.dev
+2. **SmartMeter Web App** — AI water-meter OCR & Supabase operations dashboard built at CMU STeP. Case Study: https://sirawich.com/project/smartmeter | Live: https://waterrrrrr.vercel.app
+3. **STeP CMU Document System** — 3-channel LINE OA, LIFF, and n8n AI Agent workflow for building renovation blueprints. Case Study: https://sirawich.com/project/step-document-request | Live: https://liff-s-te-p.vercel.app
+4. **PM Workspace — STeP CMU** — Bilingual PMBOK internship project management workspace. Case Study: https://sirawich.com/project/pm-workspace | Live: https://pm-workspace-ashy.vercel.app
+5. **Scanalyze Mobile Prototype** — Interactive EN/TH mobile UX prototype. Case Study: https://sirawich.com/project/scanalyze-prototype | Live: https://scanalyze-mu.vercel.app
+6. **AI Food Tracker (LINE Chatbot)** — Instant nutrition breakdown from food photos using n8n and Google Gemini API. Case Study: https://sirawich.com/project/ai-food-tracker
+7. **SecondHome** — Thai secondhand e-commerce marketplace prototype. Case Study: https://sirawich.com/project/second-home | Live: https://second-home-olive.vercel.app
+8. **RealTimeWealth** — Live net worth dashboard tracking 111 public figures ($2.6T total). Case Study: https://sirawich.com/project/realtime-wealth | Live: https://real-time-wealth.vercel.app
+9. **Law Graduate Employment Stats** — Interactive comparison of law graduate employment across 6 Thai universities. Case Study: https://sirawich.com/project/law-graduate-stats | Live: https://employment-statistics-of-law-gradua.vercel.app
+10. **Travella** — AI-crafted tourism and travel itinerary app UI. Case Study: https://sirawich.com/project/travella | Live: https://travella-khaki.vercel.app
+11. **Go to Japan Update** — Live THB/JPY currency converter powered by Coinbase API. Case Study: https://sirawich.com/project/go-to-japan | Live: https://go-to-japan-update.vercel.app
+12. **WordleByClaude** — Dark-mode Wordle puzzle game with streak statistics. Case Study: https://sirawich.com/project/wordle-by-claude | Live: https://wordle-by-claude.vercel.app
